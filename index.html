@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tech Battle: Elon vs Jensen</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Import Map for React & Modules -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.292.0"
+        }
+    }
+    </script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=DotGothic16&display=swap');
+        
+        body {
+            background-color: #111;
+            font-family: 'DotGothic16', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* 3D Perspective Container */
+        .perspective-container {
+            perspective: 1000px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .floor-plane {
+            transform: rotateX(60deg) scale(2);
+            transform-origin: bottom;
+            position: absolute;
+            bottom: -20%;
+            left: -50%;
+            width: 200%;
+            height: 100%;
+        }
+
+        /* CSS Animations (Replacements for Framer Motion) */
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        @keyframes attack-player {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(50px, -20px) scale(1.2); }
+            100% { transform: translate(0, 0) scale(1); }
+        }
+
+        @keyframes attack-enemy {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(-50px, 20px) scale(1.2); }
+            100% { transform: translate(0, 0) scale(1); }
+        }
+
+        @keyframes hit-flash {
+            0%, 100% { filter: brightness(1) sepia(0) hue-rotate(0deg); }
+            50% { filter: brightness(2) sepia(1) hue-rotate(-50deg) saturate(5); }
+        }
+
+        @keyframes particle-explode {
+            0% { transform: scale(0); opacity: 1; }
+            50% { opacity: 1; }
+            100% { transform: scale(2) translate(var(--tx), var(--ty)); opacity: 0; }
+        }
+
+        .animate-float { animation: float 3s ease-in-out infinite; }
+        .animate-shake { animation: shake 0.5s ease-in-out; }
+        .animate-attack-p { animation: attack-player 0.4s ease-in-out; }
+        .animate-attack-e { animation: attack-enemy 0.4s ease-in-out; }
+        .animate-hit { animation: hit-flash 0.4s ease-in-out; }
+
+        .particle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: particle-explode 0.8s ease-out forwards;
+            z-index: 50;
+        }
+
+        /* SVG Rendering */
+        svg { shape-rendering: crispEdges; }
+        
+        .scanline {
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+            background-size: 100% 4px;
+            pointer-events: none;
+            position: absolute;
+            inset: 0;
+            z-index: 50;
+            opacity: 0.2;
+        }
+
+        .bar-fill { transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { DollarSign, Shield, Swords, Menu, RefreshCcw, Trophy, Skull, Zap, Activity, Crosshair } from 'lucide-react';
+
+        // --- SVG ASSETS ---
+        const JensenSVG = () => (
+            <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-2xl">
+                <rect x="16" y="58" width="32" height="4" fill="rgba(0,0,0,0.4)" />
+                <rect x="16" y="34" width="32" height="24" fill="#111" />
+                <rect x="14" y="36" width="2" height="18" fill="#080808" />
+                <rect x="48" y="36" width="2" height="18" fill="#080808" />
+                <rect x="18" y="36" width="2" height="12" fill="#333" />
+                <rect x="44" y="36" width="2" height="12" fill="#333" />
+                <rect x="22" y="36" width="1" height="6" fill="#222" />
+                <rect x="26" y="38" width="12" height="1" fill="#222" />
+                <rect x="31" y="34" width="2" height="24" fill="#222" />
+                <rect x="31.5" y="35" width="1" height="20" fill="#666" />
+                <rect x="24" y="34" width="4" height="6" fill="#111" />
+                <rect x="36" y="34" width="4" height="6" fill="#111" />
+                <rect x="22" y="12" width="20" height="22" fill="#f0c0a0" />
+                <rect x="22" y="24" width="1" height="6" fill="#e0b090" />
+                <rect x="41" y="24" width="1" height="6" fill="#e0b090" />
+                <rect x="26" y="30" width="12" height="2" fill="#e0b090" />
+                <rect x="20" y="6" width="24" height="8" fill="#e8e8e8" />
+                <rect x="18" y="10" width="2" height="8" fill="#ccc" />
+                <rect x="44" y="10" width="2" height="8" fill="#ccc" />
+                <rect x="24" y="8" width="16" height="2" fill="#fff" />
+                <rect x="22" y="12" width="4" height="4" fill="#e8e8e8" />
+                <rect x="38" y="12" width="4" height="4" fill="#e8e8e8" />
+                <rect x="22" y="18" width="20" height="6" fill="#000" />
+                <rect x="24" y="20" width="6" height="2" fill="#333" />
+                <rect x="34" y="20" width="6" height="2" fill="#333" />
+                <rect x="31" y="20" width="2" height="1" fill="#000" />
+                <rect x="30" y="25" width="4" height="2" fill="#e0b090" />
+                <rect x="28" y="29" width="8" height="1" fill="#c98060" />
+            </svg>
+        );
+
+        const ElonSVG = () => (
+            <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-2xl">
+                <rect x="16" y="58" width="32" height="4" fill="rgba(0,0,0,0.4)" />
+                <rect x="14" y="34" width="36" height="24" fill="#222" />
+                <rect x="12" y="36" width="2" height="16" fill="#111" />
+                <rect x="50" y="36" width="2" height="16" fill="#111" />
+                <rect x="26" y="34" width="12" height="24" fill="#151515" />
+                <rect x="26" y="34" width="12" height="4" fill="#151515" />
+                <rect x="20" y="12" width="24" height="22" fill="#ebd0b5" />
+                <rect x="22" y="30" width="20" height="3" fill="#ebd0b5" />
+                <rect x="24" y="33" width="16" height="1" fill="#dcb090" />
+                <rect x="20" y="6" width="24" height="6" fill="#4a3b2a" />
+                <rect x="18" y="10" width="2" height="8" fill="#3a2b1a" />
+                <rect x="44" y="10" width="2" height="8" fill="#3a2b1a" />
+                <rect x="24" y="8" width="16" height="2" fill="#6d5a45" />
+                <rect x="24" y="20" width="4" height="2" fill="#222" />
+                <rect x="36" y="20" width="4" height="2" fill="#222" />
+                <rect x="23" y="18" width="6" height="1" fill="#4a3b2a" />
+                <rect x="35" y="18" width="6" height="1" fill="#4a3b2a" />
+                <rect x="25" y="20" width="1" height="1" fill="#fff" />
+                <rect x="37" y="20" width="1" height="1" fill="#fff" />
+                <rect x="28" y="28" width="6" height="1" fill="#c98060" />
+                <rect x="27" y="27" width="1" height="1" fill="#c98060" />
+                <rect x="34" y="27" width="1" height="1" fill="#c98060" />
+            </svg>
+        );
+
+        // --- SCENE DATA ---
+        const SCENES = {
+            datacenter: {
+                name: "NVIDIA HQ",
+                bgGradient: "linear-gradient(180deg, #0a1a0a 0%, #000000 100%)",
+                gridColor: "rgba(0, 255, 0, 0.3)",
+                floorColor: "rgba(0, 20, 0, 0.8)"
+            },
+            mars: {
+                name: "MARS COLONY",
+                bgGradient: "linear-gradient(180deg, #1a0500 0%, #000000 100%)",
+                gridColor: "rgba(255, 69, 0, 0.3)",
+                floorColor: "rgba(40, 10, 0, 0.8)"
+            },
+            twitter: {
+                name: "X HQ",
+                bgGradient: "linear-gradient(180deg, #001122 0%, #000000 100%)",
+                gridColor: "rgba(29, 161, 242, 0.3)",
+                floorColor: "rgba(0, 10, 20, 0.8)"
+            }
+        };
+
+        const Typewriter = ({ text }) => {
+            const [display, setDisplay] = useState('');
+            
+            useEffect(() => {
+                let i = 0;
+                setDisplay('');
+                const timer = setInterval(() => {
+                    if(i < text.length) {
+                        setDisplay(prev => prev + text.charAt(i));
+                        i++;
+                    } else {
+                        clearInterval(timer);
+                    }
+                }, 30);
+                return () => clearInterval(timer);
+            }, [text]);
+
+            return <span>{display}</span>;
+        };
+
+        // --- MAIN APP ---
+
+        function App() {
+            const [playerHp, setPlayerHp] = useState(4090);
+            const [enemyHp, setEnemyHp] = useState(4200);
+            const [dialogue, setDialogue] = useState("野生 Elon 出現了！");
+            const [menu, setMenu] = useState('main');
+            const [scene, setScene] = useState('datacenter');
+            const [fx, setFx] = useState([]);
+            
+            // Animation States (CSS Classes)
+            const [pAnim, setPAnim] = useState('animate-float'); // Player Animation
+            const [eAnim, setEAnim] = useState('animate-float'); // Enemy Animation
+            const [gameState, setGameState] = useState('playing');
+
+            const MOVES = [
+                { name: "GPU Overclock", type: "fire", power: 150 },
+                { name: "Leather Jacket", type: "def", power: 0 },
+                { name: "Stock Split", type: "fire", power: 100 },
+                { name: "CUDA Core", type: "electric", power: 120 }
+            ];
+
+            const triggerFx = (type, target) => {
+                const id = Date.now();
+                const colors = { fire: '#ff4400', electric: '#ffff00', chip: '#00ff00', def: '#ffffff' };
+                const color = colors[type] || '#fff';
+                
+                // Create particles via state (rendered as divs)
+                const newFx = Array(12).fill(null).map((_, i) => ({
+                    id: `${id}-${i}`,
+                    color,
+                    style: {
+                        '--tx': `${(Math.random() - 0.5) * 200}px`,
+                        '--ty': `${(Math.random() - 0.5) * 200}px`,
+                        left: target === 'enemy' ? '75%' : '25%',
+                        top: target === 'enemy' ? '30%' : '70%'
+                    }
+                }));
+                
+                setFx(prev => [...prev, ...newFx]);
+                setTimeout(() => setFx(prev => prev.filter(f => !f.id.startsWith(id))), 1000);
+            };
+
+            const handleAttack = (move) => {
+                if (gameState !== 'playing') return;
+                
+                setMenu('locked');
+                setDialogue(`Jensen 使用了 ${move.name}！`);
+                setPAnim('animate-attack-p'); // Player Attack Animation
+
+                setTimeout(() => {
+                    setPAnim('animate-float'); // Reset Player
+                    triggerFx(move.type, 'enemy');
+                    setEAnim('animate-hit animate-shake'); // Enemy Hit Animation
+                    
+                    let dmg = move.type === 'def' ? 0 : Math.floor(move.power * 1.2);
+                    const newHp = Math.max(0, enemyHp - dmg);
+                    setEnemyHp(newHp);
+                    
+                    setDialogue(dmg > 0 ? "效果絕佳！" : "防禦提升！");
+                    
+                    setTimeout(() => setEAnim('animate-float'), 500); // Reset Enemy
+
+                    if (newHp <= 0) {
+                        setTimeout(() => {
+                            setDialogue("Elon 倒下了！");
+                            setGameState('win');
+                        }, 1000);
+                    } else {
+                        setTimeout(enemyTurn, 1500);
+                    }
+                }, 400);
+            };
+
+            const enemyTurn = () => {
+                setDialogue("Elon 正在發推特...");
+                
+                setTimeout(() => {
+                    setEAnim('animate-attack-e'); // Enemy Attack
+                    
+                    setTimeout(() => {
+                        setEAnim('animate-float');
+                        triggerFx('electric', 'player');
+                        setPAnim('animate-hit animate-shake'); // Player Hit
+                        
+                        const dmg = 400;
+                        const newHp = Math.max(0, playerHp - dmg);
+                        setPlayerHp(newHp);
+                        setDialogue("股價受到衝擊！");
+                        
+                        setTimeout(() => setPAnim('animate-float'), 500);
+
+                        if (newHp <= 0) {
+                            setTimeout(() => {
+                                setDialogue("你破產了...");
+                                setGameState('lose');
+                            }, 1000);
+                        } else {
+                            setTimeout(() => {
+                                setMenu('main');
+                                setDialogue("要做什麼？");
+                            }, 1500);
+                        }
+                    }, 400);
+                }, 1500);
+            };
+
+            const resetGame = () => {
+                setPlayerHp(4090);
+                setEnemyHp(4200);
+                setGameState('playing');
+                setMenu('main');
+                setDialogue("野生 Elon 出現了！");
+                setFx([]);
+            };
+
+            const currentScene = SCENES[scene];
+            const btnClass = "flex-1 rounded border border-gray-600 bg-gray-800 hover:bg-gray-700 active:bg-gray-600 text-white text-xs font-bold transition-all border-b-4 active:border-b-0 active:translate-y-1 flex items-center justify-center gap-2 py-3";
+
+            return (
+                <div className="w-full h-screen flex flex-col items-center justify-center bg-black relative overflow-hidden">
+                    
+                    <div className="scanline"></div>
+
+                    <div className="w-full max-w-md h-[90vh] bg-gray-900 border-4 border-gray-700 rounded-xl overflow-hidden flex flex-col shadow-2xl relative">
+                        
+                        {/* VIEWPORT */}
+                        <div className="relative flex-grow w-full perspective-container" style={{ background: currentScene.bgGradient }}>
+                            
+                            {/* GAME OVER OVERLAY */}
+                            {gameState !== 'playing' && (
+                                <div className="absolute inset-0 z-40 bg-black/90 flex flex-col items-center justify-center animate-[fade-in_0.5s]">
+                                    {gameState === 'win' ? 
+                                        <Trophy size={80} className="text-yellow-400 mb-4 animate-bounce" /> : 
+                                        <Skull size={80} className="text-gray-500 mb-4 animate-pulse" />
+                                    }
+                                    <h2 className="text-4xl text-white font-bold mb-6 font-mono">
+                                        {gameState === 'win' ? 'VICTORY' : 'DEFEATED'}
+                                    </h2>
+                                    <button 
+                                        onClick={resetGame}
+                                        className="px-8 py-3 bg-white text-black font-bold rounded hover:bg-gray-200 flex items-center gap-2"
+                                    >
+                                        <RefreshCcw size={20} /> 再玩一次
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* PARTICLES */}
+                            {fx.map(f => (
+                                <div key={f.id} className="particle" style={{ backgroundColor: f.color, ...f.style }}></div>
+                            ))}
+
+                            {/* FLOOR */}
+                            <div className="floor-plane"
+                                 style={{
+                                     background: `repeating-linear-gradient(90deg, ${currentScene.gridColor} 0, ${currentScene.gridColor} 1px, transparent 1px, transparent 40px),
+                                                  repeating-linear-gradient(0deg, ${currentScene.gridColor} 0, ${currentScene.gridColor} 1px, transparent 1px, transparent 40px),
+                                                  linear-gradient(${currentScene.floorColor}, transparent)`
+                                 }}>
+                            </div>
+
+                            {/* ENEMY (Elon) */}
+                            <div className="absolute top-[15%] right-[10%] z-10 flex flex-col items-center">
+                                <div className="bg-white/90 px-2 py-1 rounded border-2 border-gray-600 w-32 transform -skew-x-12 mb-2 shadow-lg">
+                                    <div className="flex justify-between text-xs font-bold text-black"><span>Elon</span><span>Lv99</span></div>
+                                    <div className="w-full h-2 bg-gray-300 mt-1">
+                                        <div className="h-full bg-red-500 bar-fill" style={{ width: `${(enemyHp/4200)*100}%` }}></div>
+                                    </div>
+                                </div>
+                                <div className={`w-32 h-32 relative ${eAnim}`}>
+                                    <ElonSVG />
+                                    <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 w-24 h-4 bg-black/40 rounded-[100%] blur-sm"></div>
+                                </div>
+                            </div>
+
+                            {/* PLAYER (Jensen) */}
+                            <div className="absolute bottom-[15%] left-[10%] z-20 flex flex-col-reverse items-center">
+                                <div className="bg-white/90 px-2 py-1 rounded border-2 border-gray-600 w-32 transform skew-x-12 mt-2 shadow-lg">
+                                    <div className="flex justify-between text-xs font-bold text-black"><span>Jensen</span><span>Lv100</span></div>
+                                    <div className="w-full h-2 bg-gray-300 mt-1">
+                                        <div className="h-full bg-green-500 bar-fill" style={{ width: `${(playerHp/4090)*100}%` }}></div>
+                                    </div>
+                                    <div className="text-[10px] text-right mt-1 text-black">{playerHp}/4090</div>
+                                </div>
+                                <div className={`w-40 h-40 relative ${pAnim}`}>
+                                    <div style={{ transform: 'scaleX(-1)', width: '100%', height: '100%' }}>
+                                        <JensenSVG />
+                                    </div>
+                                    <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 w-28 h-4 bg-black/40 rounded-[100%] blur-sm"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* --- CONTROLS --- */}
+                        <div className="h-[35%] bg-[#222] border-t-8 border-gray-600 p-3 flex flex-col gap-2 relative z-30">
+                            <div className="flex justify-between items-center px-3 py-1 bg-black rounded border border-gray-600 text-xs text-yellow-400 font-mono">
+                                <div className="flex items-center gap-2"><DollarSign size={12}/> 2.80T</div>
+                                <div className="text-gray-500 uppercase">LOC: {currentScene.name}</div>
+                            </div>
+
+                            <div className="flex gap-2 flex-grow">
+                                <div className="flex-[2] bg-[#333] border-4 border-gray-500 rounded p-3 text-white text-sm leading-relaxed relative">
+                                    <Typewriter text={dialogue} />
+                                    {menu === 'main' && <span className="animate-pulse inline-block ml-1 text-red-500">▼</span>}
+                                </div>
+
+                                <div className="flex-[1.2] bg-white border-4 border-gray-400 rounded p-1 flex flex-col gap-1">
+                                    {menu === 'main' && (
+                                        <>
+                                            <button onClick={() => setMenu('fight')} className={`${btnClass} hover:bg-red-600 hover:border-red-800`}>
+                                                <Swords size={14} /> 戰鬥
+                                            </button>
+                                            <button onClick={() => setMenu('scene')} className={`${btnClass} hover:bg-blue-600 hover:border-blue-800`}>
+                                                <Menu size={14} /> 場景
+                                            </button>
+                                            <button className={`${btnClass} opacity-50 cursor-not-allowed`}>
+                                                <Shield size={14} /> 道具
+                                            </button>
+                                            <button onClick={resetGame} className={`${btnClass} hover:bg-yellow-600 hover:border-yellow-800 text-yellow-100`}>
+                                                <RefreshCcw size={14} /> 逃跑
+                                            </button>
+                                        </>
+                                    )}
+                                    
+                                    {menu === 'fight' && (
+                                        <>
+                                            <div className="grid grid-cols-1 gap-1 h-full overflow-y-auto">
+                                                {MOVES.map((m, i) => (
+                                                    <button key={i} onClick={() => handleAttack(m)} className="bg-gray-100 hover:bg-yellow-100 border border-gray-300 text-black text-[10px] font-bold px-2 py-1 rounded text-left">
+                                                        {m.name}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <button onClick={() => setMenu('main')} className="text-[10px] text-center text-gray-400 mt-1 hover:text-black">BACK</button>
+                                        </>
+                                    )}
+
+                                    {menu === 'scene' && (
+                                        <>
+                                            <div className="grid grid-cols-1 gap-1 h-full overflow-y-auto">
+                                                {Object.keys(SCENES).map(k => (
+                                                    <button key={k} onClick={() => { setScene(k); setMenu('main'); }} className="bg-gray-100 hover:bg-blue-100 border border-gray-300 text-black text-[10px] font-bold px-2 py-2 rounded">
+                                                        {SCENES[k].name}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <button onClick={() => setMenu('main')} className="text-[10px] text-center text-gray-400 mt-1 hover:text-black">BACK</button>
+                                        </>
+                                    )}
+                                    
+                                    {menu === 'locked' && (
+                                        <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs animate-pulse">...</div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
